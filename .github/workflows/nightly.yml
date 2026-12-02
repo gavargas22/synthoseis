@@ -2,8 +2,10 @@ name: nightly
 
 # Slow sweeps and wall-clock checks, kept out of the per-PR run. Tests that
 # run here are tagged `#[ignore = "nightly: ..."]` (no test is ignored for
-# any other reason). The test profile stays a debug-assertion,
-# overflow-checked build; only the optimisation level is raised.
+# any other reason), plus the non-ignored Zoeppritz golden-hash test so the
+# scheduled stable job catches platform hash drift. The test profile stays a
+# debug-assertion, overflow-checked build; only the optimisation level is
+# raised.
 on:
   schedule:
     # 08:17 UTC = 03:17 CDT / 02:17 CST.
@@ -32,3 +34,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: cargo test -- --ignored
         run: cargo test --workspace --no-fail-fast -- --ignored
+      # Follow-up to #64: this test is not ignored, so the --ignored step
+      # above does not run it. Keep it on the scheduled stable nightly so
+      # ubuntu-latest / glibc hash drift is caught without a rust/ PR.
+      - name: zoeppritz golden-hash
+        run: cargo test -p synthoseis-core --test zoeppritz_fix --no-fail-fast
