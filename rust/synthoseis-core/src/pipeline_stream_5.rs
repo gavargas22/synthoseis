@@ -29,6 +29,7 @@ pub fn run_e2e_strip_stitched(
         .ok_or_else(|| "run_e2e_strip_stitched requires store_path when workers > 1".to_string())?;
 
     SeismicFilters::from_config(cfg)?;
+    cfg.validate_propagation(&[crate::pipeline_stream::DEFAULT_INCIDENCE_DEG])?;
     let (labels, shape) = generate_labels(cfg);
     let filters = SeismicFilters::resolve(cfg, &labels, shape)?;
     let filters_ref = filters.as_ref();

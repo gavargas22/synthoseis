@@ -284,6 +284,17 @@ pub fn time_args(time: &synthoseis_core::TimeConfig) -> Vec<String> {
     if time.legacy_filter_edges {
         a.push("--legacy-filter-edges".into());
     }
+    if !time.nmo_stretch {
+        a.push("--legacy-propagation".into());
+    } else {
+        if time.nmo_stretch_explicit {
+            a.push("--nmo-stretch".into());
+        }
+        if time.stretch_max != synthoseis_core::pipeline::STRETCH_MAX_DEFAULT {
+            a.push("--stretch-max".into());
+            a.push(format!("{:?}", time.stretch_max));
+        }
+    }
     a
 }
 
@@ -437,4 +448,31 @@ pub fn maybe_run_multiprocess(
         );
     }
     true
+}
+
+/// Apply the NMO stretch options (item 8a) to the parsed time config.
+pub fn apply_propagation(
+    time: &mut synthoseis_core::TimeConfig,
+    nmo_stretch: bool,
+    stretch_max: Option<f64>,
+    legacy_propagation: bool,
+) -> Result<(), String> {
+    time.nmo_stretch = !legacy_propagation;
+    time.nmo_stretch_explicit = nmo_stretch || stretch_max.is_some();
+    if let Some(m) = stretch_max {
+        time.stretch_max = m;
+    }
+    if !time.enabled && time.nmo_stretch_explicit {
+        return Err(
+            "--nmo-stretch / --stretch-max require the time axis (not --legacy-depth-as-time / --legacy-toy-depth)"
+                .into(),
+        );
+    }
+    if !(time.stretch_max.is_finite() && (0.1..=1.0).contains(&time.stretch_max)) {
+        return Err(format!(
+            "--stretch-max must be between 0.1 and 1.0 (got {})",
+            time.stretch_max
+        ));
+    }
+    Ok(())
 }

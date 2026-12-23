@@ -2,6 +2,14 @@
 /// [`crate::pipeline::FilterConfig`]). See `docs/filters-port.md`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SeismicFilters {
+    /// Bandpass corners `[low, high]` in Hz the bandpass was designed from
+    /// (`None` = no bandpass); kept so NMO stretch can redesign it per angle.
+    pub bandpass_hz: Option<[f64; 2]>,
+    /// Butterworth order of the bandpass.
+    pub bandpass_order: usize,
+    /// NMO stretch amplitude factor applied after the bandpass (item 8a):
+    /// `S = 1 / cos θ` when the bandpass replaces the Ricker, else 1.
+    pub stretch_gain: f64,
     /// Legacy Butterworth bandpass (`filtfilt`, zero phase) along each trace.
     pub bandpass: Option<synthoseis_seismic::IirFilter>,
     /// Legacy lateral box filter size (`<= 1` = off).
@@ -64,6 +72,40 @@ impl SeismicNoise {
 }
 
 impl SeismicFilters {
+    /// The filters of the stack at `angle_deg` with NMO stretch (item 8a):
+    /// `Some` copy whose bandpass is redesigned with corners × cos θ, plus
+    /// the gain `S = 1 / cos θ` when the bandpass replaces the Ricker
+    /// (spectrum `S·B(S f)`). With the Ricker kept, the stretched Ricker
+    /// already carries the factor S, so the bandpass gets no gain.
+    /// `None` when stretch is inactive, θ = 0, or there is no bandpass and
+    /// no gain to apply (the caller keeps `self`).
+    pub fn stretched(
+        &self,
+        axis: Option<&crate::pipeline::TimeAxis>,
+        angle_deg: f64,
+    ) -> Option<Self> {
+        let axis = axis?;
+        let s = crate::time_mode::stretch_factor(axis, angle_deg)?;
+        let mut out = self.clone();
+        if let Some([low, high]) = self.bandpass_hz {
+            let c = 1.0 / s;
+            let f = synthoseis_seismic::butterworth_bandpass(
+                low * c,
+                high * c,
+                synthoseis_seismic::legacy_digitisation_ms(axis.dt_ms),
+                self.bandpass_order,
+            )
+            .unwrap_or_else(|e| panic!("stretched bandpass {}-{} Hz at {angle_deg} deg: {e}", low * c, high * c));
+            if self.physical_edges {
+                out.edge_pad = f.edge_pad().unwrap_or_else(|e| panic!("stretched bandpass edge pad: {e}"));
+            }
+            out.bandpass = Some(f);
+        }
+        out.stretch_gain = if self.skip_wavelet { s } else { 1.0 };
+        Some(out)
+    }
+
+
     /// Validate `cfg.filters` and design the bandpass (`Ok(None)` when the
     /// filters are disabled).
     ///
@@ -133,6 +175,9 @@ impl SeismicFilters {
             None => None,
         };
         Ok(Some(Self {
+            bandpass_hz: fc.bandpass_hz,
+            bandpass_order: fc.bandpass_order,
+            stretch_gain: 1.0,
             bandpass,
             lateral_size: fc.lateral_size.max(1),
             skip_wavelet: fc.skips_ricker(),
@@ -404,6 +449,13 @@ pub fn fuse_tile_filtered(
     let oshape = [ni, nj, nk];
     let n_out = (i1 - i0) * (j1 - j0) * nk;
     let tile_out = &mut tile_out[..n_out];
+    // NMO stretch (item 8a): per-angle stretched Ricker, and per-angle
+    // stretched bandpass (corners × cos θ; gain S when the bandpass is the
+    // wavelet). Inactive: both are borrowed unchanged (master bits).
+    let stretched = crate::time_mode::stretch_wavelet(trends.time(), wavelet, angle_deg);
+    let wavelet: &[f64] = &stretched;
+    let stretched_filters = filters.and_then(|f| f.stretched(trends.time(), angle_deg));
+    let filters = stretched_filters.as_ref().or(filters);
     let Some(f) = filters else {
         fuse_tile_local(
             labels, shape, i0, i1, j0, j1, trends, wavelet, angle_deg, tile_out, stats,
@@ -439,6 +491,7 @@ pub fn fuse_tile_filtered(
         crate::time_mode::fuse_tile_time_chain(
             trends, labels, shape, si0, si1, sj0, sj1, &chain, angle_deg, &mut src,
         );
+        apply_stretch_gain(&mut src, f.stretch_gain);
         synthoseis_seismic::lateral_uniform_tile(
             &src,
             (si0, si1),
@@ -483,6 +536,7 @@ pub fn fuse_tile_filtered(
         }
     }
     f.bandpass_traces(&mut src, nk);
+    apply_stretch_gain(&mut src, f.stretch_gain);
     synthoseis_seismic::lateral_uniform_tile(
         &src,
         (si0, si1),
@@ -493,4 +547,14 @@ pub fn fuse_tile_filtered(
         f.lateral_size,
         tile_out,
     );
+}
+
+/// NMO stretch gain `S` on the bandpass-as-wavelet path (item 8a), in place.
+/// `gain == 1.0` leaves every sample untouched (bit for bit).
+fn apply_stretch_gain(src: &mut [f32], gain: f64) {
+    if gain != 1.0 {
+        for v in src.iter_mut() {
+            *v = (*v as f64 * gain) as f32;
+        }
+    }
 }

@@ -13,6 +13,7 @@ pub fn run_e2e_streaming(cfg: &E2eConfig) -> Result<(E2eReport, WorkingSetStats)
         .clone();
 
     SeismicFilters::from_config(cfg)?;
+    cfg.validate_propagation(&[crate::pipeline_stream::DEFAULT_INCIDENCE_DEG])?;
     let (labels, shape) = generate_labels(cfg);
     let filters = SeismicFilters::resolve(cfg, &labels, shape)?;
     // Output shape: `(ni, nj, nt)` in time mode (labels are point-sampled

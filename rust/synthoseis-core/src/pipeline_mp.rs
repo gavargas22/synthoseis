@@ -66,6 +66,7 @@ pub fn prepare_multiprocess_store(
         .clone()
         .ok_or_else(|| "prepare_multiprocess_store requires store_path".to_string())?;
     SeismicFilters::from_config(cfg)?;
+    cfg.validate_propagation(&[crate::pipeline_stream::DEFAULT_INCIDENCE_DEG])?;
 
     let mut cfg = cfg.clone();
     if let Some(c) = chunk_shape {

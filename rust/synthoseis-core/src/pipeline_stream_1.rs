@@ -90,6 +90,9 @@ pub fn generate_angle_stack_from_labels(
     shape: [usize; 3],
     angle_deg: f64,
 ) -> (E2eVolumes, WorkingSetStats) {
+    if let Err(e) = cfg.validate_propagation(&[angle_deg]) {
+        panic!("{e}");
+    }
     let oshape = cfg.output_shape();
     let [ni, nj, nk] = oshape;
     let chunk = resolve_chunk_shape(cfg);

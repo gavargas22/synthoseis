@@ -306,6 +306,21 @@ enum Commands {
         /// --legacy-toy-depth. See docs/filters-port.md.
         #[arg(long, default_value_t = false)]
         legacy_filter_edges: bool,
+        /// NMO stretch (roadmap item 8a): each angle stack uses the wavelet
+        /// stretched by S = 1/cos(angle). On by default; this flag states it
+        /// explicitly. Angles whose stretch exceeds --stretch-max are
+        /// rejected (exit 2). See docs/nmo-stretch.md.
+        #[arg(long, default_value_t = false, conflicts_with = "legacy_propagation")]
+        nmo_stretch: bool,
+        /// Stretch limit s_max (fraction, 0.1-1.0, default 0.5): an angle
+        /// with S - 1 > s_max is a config error (48.19 deg at the default).
+        #[arg(long, value_name = "S_MAX", conflicts_with = "legacy_propagation")]
+        stretch_max: Option<f64>,
+        /// Legacy switch: master propagation, no NMO stretch (and, later, no
+        /// attenuation). Labels and angle stacks are byte-identical to
+        /// master c4daca54.
+        #[arg(long, default_value_t = false)]
+        legacy_propagation: bool,
         /// Legacy switch: keep fault labels inside the salt body (master
         /// 2b3850ba). By default data/fault_labels is fault AND NOT salt.
         /// See docs/salt-bodies.md.
@@ -830,6 +845,9 @@ fn main() {
             twt_samples,
             twt_kernel,
             legacy_filter_edges,
+            nmo_stretch,
+            stretch_max,
+            legacy_propagation,
             fault_labels_through_salt,
             legacy_salt_fault_order,
             legacy_whole_voxels,
@@ -982,6 +1000,12 @@ fn main() {
                 eprintln!("{e}");
                 std::process::exit(2);
             });
+            let mut time = time;
+            crate::cli_jobs::apply_propagation(&mut time, nmo_stretch, stretch_max, legacy_propagation)
+                .unwrap_or_else(|e| {
+                    eprintln!("{e}");
+                    std::process::exit(2);
+                });
             let mut rock = rock;
             rock.partial_voxels = parse_partial_voxels(
                 legacy_whole_voxels,
@@ -1022,6 +1046,10 @@ fn main() {
             };
             if e2e {
                 if let Err(e) = probe.validate_time() {
+                    eprintln!("{e}");
+                    std::process::exit(2);
+                }
+                if let Err(e) = probe.validate_propagation(&[]) {
                     eprintln!("{e}");
                     std::process::exit(2);
                 }
@@ -1282,6 +1310,9 @@ mod tests {
             twt_samples,
             twt_kernel,
             legacy_filter_edges,
+            nmo_stretch,
+            stretch_max,
+            legacy_propagation,
             fault_labels_through_salt,
             legacy_whole_voxels,
             partial_voxel_reflectivity,
@@ -1333,6 +1364,8 @@ mod tests {
             legacy_filter_edges,
         )
         .unwrap();
+        let mut time = time;
+        crate::cli_jobs::apply_propagation(&mut time, nmo_stretch, stretch_max, legacy_propagation).unwrap();
         rock.partial_voxels = super::parse_partial_voxels(
             legacy_whole_voxels,
             partial_voxel_reflectivity.as_deref(),

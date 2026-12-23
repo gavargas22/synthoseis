@@ -26,6 +26,9 @@ pub fn fuse_tile_local(
 ) {
     let nk = shape[2];
     stats.observe(synthoseis_gpu::fuse_tile_scratch_bytes(nk));
+    // NMO stretch (item 8a): the stretched Ricker of this angle.
+    let stretched = crate::time_mode::stretch_wavelet(trends.time(), wavelet, angle_deg);
+    let wavelet: &[f64] = &stretched;
     match trends {
         ElasticModel::LegacyToy(t) => {
             let _backend = synthoseis_gpu::fuse_tile_dispatch(

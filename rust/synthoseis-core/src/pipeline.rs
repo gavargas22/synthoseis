@@ -359,6 +359,22 @@ pub struct TimeConfig {
     /// reflect sideways). Stacks only; labels never change. No effect on the
     /// legacy axis. See `docs/filters-port.md` ("Edges").
     pub legacy_filter_edges: bool,
+    /// NMO stretch (roadmap item 8a, spec "attenuation and NMO stretch"
+    /// §1.4): each angle stack is convolved with the wavelet stretched by
+    /// `S = 1 / cos θ`, i.e. the Ricker of peak `40·cos θ` Hz (or, when the
+    /// bandpass replaces the Ricker, the bandpass with corners `× cos θ`
+    /// and gain `S`). Default `true` (O1). CLI `--legacy-propagation` sets
+    /// it `false` and restores master bit for bit.
+    pub nmo_stretch: bool,
+    /// Stretch limit `s_max` (fraction, 0.1–1.0, default 0.5; Yilmaz 2001
+    /// §3.1). An angle with `S − 1 > s_max`, i.e. `θ > arccos(1/(1+s_max))`,
+    /// is a config error (48.19° at the default).
+    pub stretch_max: f64,
+    /// `true` when `--nmo-stretch` was given explicitly (CLI bookkeeping):
+    /// on the legacy depth-as-time axis an explicit request is a config
+    /// error, while the default is silently inactive there.
+    #[doc(hidden)]
+    pub nmo_stretch_explicit: bool,
     /// Test hook: replace the bottom pad `Pb` of the physical edge rule
     /// (default `h + IirFilter::edge_pad()`), e.g. the long-pad reference of
     /// the truth gate (filter-edge spec §7.3). Not a CLI option.
@@ -376,9 +392,15 @@ impl Default for TimeConfig {
             constant_twt_vp: None,
             legacy_filter_edges: false,
             edge_pad_override: None,
+            nmo_stretch: true,
+            stretch_max: STRETCH_MAX_DEFAULT,
+            nmo_stretch_explicit: false,
         }
     }
 }
+
+/// Default stretch limit `s_max` (50 %, Yilmaz 2001 §3.1).
+pub const STRETCH_MAX_DEFAULT: f64 = 0.5;
 
 /// Lowest P velocity of a sediment cell (m/s): the shale trend at z = 0
 /// (`RPMExample.shale_vp(0)`). Drives the depth-staircase warning (spec
@@ -510,6 +532,11 @@ pub struct TimeAxis {
     /// [`TimeConfig::edge_pad_override`] (test hook).
     #[doc(hidden)]
     pub edge_pad_override: Option<usize>,
+    /// NMO stretch (item 8a) is active on this axis
+    /// ([`TimeConfig::nmo_stretch`]). `false` under `--legacy-propagation`.
+    pub nmo_stretch: bool,
+    /// Stretch limit `s_max` ([`TimeConfig::stretch_max`]).
+    pub stretch_max: f64,
 }
 
 impl E2eConfig {
@@ -618,6 +645,8 @@ impl E2eConfig {
             constant_twt_vp: self.time.constant_twt_vp,
             legacy_filter_edges: self.time.legacy_filter_edges,
             edge_pad_override: self.time.edge_pad_override,
+            nmo_stretch: self.time.nmo_stretch,
+            stretch_max: self.time.stretch_max,
         })
     }
 
@@ -657,7 +686,58 @@ impl E2eConfig {
             self.time
                 .validate(self.samples, self.rock_physics.depth_step_m, &self.filters)?;
         }
+        self.validate_propagation(&[])?;
         Ok(())
+    }
+
+    /// Validate the NMO stretch settings (item 8a, spec §1.5, §2, §3.4) and
+    /// the angles `angles` of this run against the stretch limit. An empty
+    /// `angles` checks the settings only.
+    ///
+    /// On the legacy depth-as-time axis (`--legacy-depth-as-time`,
+    /// `--legacy-toy-depth`) the default stretch is inactive; an explicit
+    /// `--nmo-stretch` or `--stretch-max` there is a config error.
+    pub fn validate_propagation(&self, angles: &[f64]) -> Result<(), String> {
+        let t = &self.time;
+        if !(t.stretch_max.is_finite() && (0.1..=1.0).contains(&t.stretch_max)) {
+            return Err(format!(
+                "--stretch-max must be between 0.1 and 1.0 (got {})",
+                t.stretch_max
+            ));
+        }
+        if !self.time_enabled() {
+            if t.nmo_stretch_explicit {
+                return Err(
+                    "--nmo-stretch / --stretch-max require the time axis (not --legacy-depth-as-time / --legacy-toy-depth)"
+                        .into(),
+                );
+            }
+            return Ok(());
+        }
+        if !t.nmo_stretch {
+            return Ok(());
+        }
+        for &a in angles {
+            if !a.is_finite() || a.abs() >= 90.0 {
+                return Err(format!("angle {a} deg is not a valid incidence angle"));
+            }
+            if synthoseis_seismic::stretch_exceeds_limit(a, t.stretch_max) {
+                return Err(format!(
+                    "angle {a} deg exceeds the NMO stretch limit: stretch {:.1}% > {:.1}% (--stretch-max {}); the limit angle is {:.2} deg. Lower the angle, raise --stretch-max, or use --legacy-propagation",
+                    100.0 * (synthoseis_seismic::nmo_stretch_factor(a.abs()) - 1.0),
+                    100.0 * t.stretch_max,
+                    t.stretch_max,
+                    synthoseis_seismic::stretch_angle_limit_deg(t.stretch_max)
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// `true` when NMO stretch (item 8a) is applied: time mode and
+    /// [`TimeConfig::nmo_stretch`].
+    pub fn nmo_stretch_active(&self) -> bool {
+        self.time_enabled() && self.time.nmo_stretch
     }
 
     /// The depth-staircase warning for this run (time mode only), see
@@ -938,6 +1018,7 @@ pub fn run_e2e(cfg: &E2eConfig) -> Result<E2eReport, String> {
     let cfg = &cached;
     cfg.validate_time()?;
     crate::pipeline_stream::SeismicFilters::from_config(cfg)?;
+    cfg.validate_propagation(&[crate::pipeline_stream::DEFAULT_INCIDENCE_DEG])?;
     let volumes = generate_tiny_cube(cfg);
     let second = generate_tiny_cube(cfg);
     let parity = parity::compare_volumes(

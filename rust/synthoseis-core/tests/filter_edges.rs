@@ -32,6 +32,7 @@ fn bits(v: &[f32]) -> Vec<u32> {
 /// partial voxels, time mode).
 fn demo(seed: u64, faults: usize) -> E2eConfig {
     E2eConfig {
+        time: synthoseis_core::TimeConfig { nmo_stretch: false, ..Default::default() },
         seed,
         inline_count: 32,
         crossline_count: 32,
