@@ -118,6 +118,7 @@ pub fn run_e2e_geometry_once_seismic_many(
     }
 
     SeismicFilters::from_config(cfg)?;
+    cfg.validate_propagation(angles)?;
     // One geology pass by construction (parallel tests share GENERATE_LABELS_CALLS,
     // so we do not delta-check the global here).
     let (labels, shape) = generate_labels(cfg);
@@ -207,6 +208,10 @@ pub fn run_e2e_geometry_once_seismic_many(
         if let Some(ref base) = cfg.store_path {
             let path = angle_store_path(base, angle_deg);
             write_e2e_mdio_chunked(&path, cfg, &volumes)?;
+            {
+                let st = MdioStore::open(&path).map_err(|e| e.to_string())?;
+                crate::time_mode::write_propagation_attrs(&st, cfg, angle_deg)?;
+            }
             let opened = MdioStore::open(&path).map_err(|e| e.to_string())?;
             let back_angles = opened.read_volume().map_err(|e| e.to_string())?;
             let back_labels = opened.read_labels_u8().map_err(|e| e.to_string())?;

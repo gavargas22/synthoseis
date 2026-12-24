@@ -44,6 +44,7 @@ pub fn run_e2e_streaming_overlapped(
         .ok_or_else(|| "run_e2e_streaming_overlapped requires store_path".to_string())?
         .clone();
     SeismicFilters::from_config(cfg)?;
+    cfg.validate_propagation(&[crate::pipeline_stream::DEFAULT_INCIDENCE_DEG])?;
     let (labels, shape) = generate_labels(cfg);
     let filters = SeismicFilters::resolve(cfg, &labels, shape)?;
     let oshape = cfg.output_shape();

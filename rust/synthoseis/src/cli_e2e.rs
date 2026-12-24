@@ -37,6 +37,29 @@ pub fn run_e2e(
     {
         eprintln!("warning: {w}");
     }
+    {
+        // NMO stretch limit (item 8a): exit 2 before any work.
+        let probe = synthoseis_core::pipeline::E2eConfig {
+            filters: filters.clone(),
+            rock_physics: rock.clone(),
+            geometry,
+            time: time.clone(),
+            ..Default::default()
+        };
+        let list: Vec<f64> = if geo_many {
+            if let Some(ref csv) = angles {
+                parse_angles_csv(csv).unwrap_or_default()
+            } else {
+                seismic_many.and_then(|n| angles_from_seismic_many(n).ok()).unwrap_or_default()
+            }
+        } else {
+            vec![synthoseis_core::pipeline_stream::DEFAULT_INCIDENCE_DEG]
+        };
+        if let Err(e) = probe.validate_propagation(&list) {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
+    }
     if geo_many {
         let angle_list = if let Some(ref csv) = angles {
             parse_angles_csv(csv).unwrap_or_else(|e| {

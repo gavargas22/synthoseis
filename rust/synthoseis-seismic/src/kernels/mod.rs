@@ -1,6 +1,7 @@
 //! Bounded seismic kernels ported from `datagenerator/`.
 
 mod filters;
+mod propagation;
 mod noise;
 mod subcell;
 mod twt;
@@ -17,6 +18,7 @@ pub use noise::{
     legacy_noise_mask_threshold, noise_key, noise_mask_threshold, pad_counter, philox4x32_10,
     snr_std_ratio, splitmix64, weighted_laplace_std, window_counter, RunningStats, WeightedNoise,
 };
+pub use propagation::{nmo_stretch_factor, stretch_angle_limit_deg, stretch_exceeds_limit, stretched_ricker};
 pub use wavelets::{apply_wavelet_traces, convolve_same_1d, hanflat, ricker};
 pub use zoeppritz::{
     compute_rfc_volumes, compute_rfc_volumes_form, zoeppritz_pp, zoeppritz_pp_complex,

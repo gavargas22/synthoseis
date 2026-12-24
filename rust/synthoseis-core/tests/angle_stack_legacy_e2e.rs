@@ -585,6 +585,8 @@ fn legacy_fixture_time_mode_uniform_2000() {
             // item 4.
             legacy_filter_edges: true,
             edge_pad_override: None,
+            nmo_stretch: false,
+            stretch_max: 0.5,
         };
         let time_cfg = E2eConfig {
             time: synthoseis_core::TimeConfig {

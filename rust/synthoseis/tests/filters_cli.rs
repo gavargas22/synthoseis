@@ -13,7 +13,7 @@ fn run(extra: &[&str], store: &std::path::Path) -> std::process::Output {
             "--chunk-i",
             "5",
         ])
-        .args(extra)
+        .args(legacy_propagation(extra))
         .arg("--store")
         .arg(store)
         .output()
@@ -133,4 +133,18 @@ fn bandpass_trailing_sample_flag() {
     let out = run(&["--bandpass", "4,30", "--bandpass-trailing-sample"], &dir.path().join("bad.mdio"));
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stderr).contains("requires --legacy-depth-as-time"));
+}
+
+/// NMO stretch (roadmap item 8a) is on by default; the goldens in this file
+/// predate it, so every run adds `--legacy-propagation` (master c4daca54 bit
+/// for bit) unless it picks a propagation option itself.
+fn legacy_propagation<'a>(args: &[&'a str]) -> Vec<&'a str> {
+    let mut v = args.to_vec();
+    if !args
+        .iter()
+        .any(|a| matches!(*a, "--legacy-propagation" | "--nmo-stretch" | "--stretch-max"))
+    {
+        v.push("--legacy-propagation");
+    }
+    v
 }

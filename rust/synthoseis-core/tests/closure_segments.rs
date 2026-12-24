@@ -274,7 +274,7 @@ fn split_compartment_fluid_uniform_and_independent() {
 
 fn faulted_sandy(seed: u64, unsegmented: bool) -> E2eConfig {
     E2eConfig { maps_cache: Default::default(),
-        time: Default::default(),
+        time: synthoseis_core::TimeConfig { nmo_stretch: false, ..Default::default() },
         seed,
         inline_count: 24,
         crossline_count: 20,

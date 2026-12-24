@@ -19,6 +19,7 @@ use synthoseis_core::{closure_census, generate_labels, ClosureMinimum, ToyGeomet
 /// closures, partial voxels, time mode) on an `ni × nj × nk` cube.
 fn cfg(shape: [usize; 3], faults: usize, seed: u64) -> E2eConfig {
     E2eConfig {
+        time: synthoseis_core::TimeConfig { nmo_stretch: false, ..Default::default() },
         seed,
         inline_count: shape[0],
         crossline_count: shape[1],

@@ -34,7 +34,8 @@ pub use kernels::{
     lateral_uniform_tile, lateral_uniform_volume, legacy_degree_noise_weights,
     legacy_digitisation_ms, legacy_noise_mask_threshold, lfilter_zi, noise_key,
     noise_mask_threshold, philox4x32_10, reflect_index, ricker, snr_std_ratio, splitmix64,
-    uniform_window, weighted_laplace_std, zoeppritz_pp, FilterError, IirFilter, RunningStats,
+    uniform_window, weighted_laplace_std, zoeppritz_pp, nmo_stretch_factor, stretch_angle_limit_deg,
+    stretch_exceeds_limit, stretched_ricker, FilterError, IirFilter, RunningStats,
     WeightedNoise,
 };
 pub use kernels::{pad_counter, window_counter, EDGE_PAD_CAP, EDGE_PAD_TOLERANCE};

@@ -9,7 +9,7 @@ use std::process::{Command, Output};
 fn run(args: &[&str], store: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_synthoseis"))
         .args(["run", "--e2e"])
-        .args(args)
+        .args(legacy_propagation(args))
         .arg("--store")
         .arg(store)
         .output()
@@ -207,4 +207,18 @@ fn time_mode_labels_and_small_cubes() {
     assert!(run(&[&small[..], &["--legacy-unconformity"][..]].concat(), &b).status.success());
     assert!(!has_labels(&a));
     assert_eq!(store_dir_hash(&a), store_dir_hash(&b));
+}
+
+/// NMO stretch (roadmap item 8a) is on by default; the goldens in this file
+/// predate it, so every run adds `--legacy-propagation` (master c4daca54 bit
+/// for bit) unless it picks a propagation option itself.
+fn legacy_propagation<'a>(args: &[&'a str]) -> Vec<&'a str> {
+    let mut v = args.to_vec();
+    if !args
+        .iter()
+        .any(|a| matches!(*a, "--legacy-propagation" | "--nmo-stretch" | "--stretch-max"))
+    {
+        v.push("--legacy-propagation");
+    }
+    v
 }

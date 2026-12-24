@@ -23,6 +23,26 @@ use crate::salt::SaltBody;
 
 static GPU_FALLBACK_LOG: Once = Once::new();
 
+/// NMO stretch (item 8a) of the stack at `angle_deg` on `axis`: `Some(S)`
+/// with `S = 1 / cos θ` when stretch is active and θ ≠ 0, else `None`
+/// (the unstretched master chain, bit for bit).
+pub fn stretch_factor(axis: &TimeAxis, angle_deg: f64) -> Option<f64> {
+    (axis.nmo_stretch && angle_deg != 0.0).then(|| synthoseis_seismic::nmo_stretch_factor(angle_deg))
+}
+
+/// The wavelet of the stack at `angle_deg`: `wavelet` unchanged, or, with
+/// NMO stretch active at θ ≠ 0 and a non-empty wavelet, the peak-preserving
+/// stretched Ricker `ricker(40·cos θ, dt, 1)` (= `w(t / S)`). An empty
+/// wavelet (bandpass replaces the Ricker, or raw reflectivity) stays empty.
+pub fn stretch_wavelet<'a>(axis: Option<&TimeAxis>, wavelet: &'a [f64], angle_deg: f64) -> std::borrow::Cow<'a, [f64]> {
+    match axis.and_then(|a| stretch_factor(a, angle_deg).map(|s| (a, s))) {
+        Some((a, _)) if !wavelet.is_empty() => std::borrow::Cow::Owned(
+            synthoseis_seismic::stretched_ricker(crate::pipeline::RICKER_PEAK_HZ, angle_deg, a.dt_ms),
+        ),
+        _ => std::borrow::Cow::Borrowed(wavelet),
+    }
+}
+
 /// Edge pads of the physical filter-edge rule (filter-edge spec §4.1–4.2),
 /// in output samples: `top` (`Pt`) above time 0 and `bottom` (`Pb`) below
 /// the window.
@@ -828,6 +848,29 @@ pub fn write_time_attrs(store: &synthoseis_io::MdioStore, cfg: &E2eConfig) -> Re
     if !axis.legacy_filter_edges {
         attrs.push(("filter_edges", serde_json::json!(FILTER_EDGES_PHYSICAL)));
     }
+    store.set_root_attrs(&attrs).map_err(|e| e.to_string())?;
+    write_propagation_attrs(store, cfg, crate::pipeline_stream::DEFAULT_INCIDENCE_DEG)
+}
+
+/// MDIO root attributes of NMO stretch (item 8a) for the stack at
+/// `angle_deg`: `nmo_stretch` (bool), `nmo_stretch_S` (1 / cos θ, 1 when
+/// stretch is off) and `stretch_max`. Written only in time mode with
+/// stretch on, so `--legacy-propagation` stores stay byte-identical to
+/// master.
+pub fn write_propagation_attrs(
+    store: &synthoseis_io::MdioStore,
+    cfg: &E2eConfig,
+    angle_deg: f64,
+) -> Result<(), String> {
+    if !cfg.nmo_stretch_active() {
+        return Ok(());
+    }
+    let s = if angle_deg == 0.0 { 1.0 } else { synthoseis_seismic::nmo_stretch_factor(angle_deg) };
+    let attrs = vec![
+        ("nmo_stretch", serde_json::json!(true)),
+        ("nmo_stretch_S", serde_json::json!(s)),
+        ("stretch_max", serde_json::json!(cfg.time.stretch_max)),
+    ];
     store.set_root_attrs(&attrs).map_err(|e| e.to_string())
 }
 

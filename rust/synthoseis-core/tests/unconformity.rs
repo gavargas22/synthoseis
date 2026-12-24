@@ -23,6 +23,7 @@ fn uncf(count: usize) -> UnconformityConfig {
 
 fn cfg(seed: u64, shape: [usize; 3]) -> E2eConfig {
     E2eConfig {
+        time: synthoseis_core::TimeConfig { nmo_stretch: false, ..Default::default() },
         seed,
         inline_count: shape[0],
         crossline_count: shape[1],

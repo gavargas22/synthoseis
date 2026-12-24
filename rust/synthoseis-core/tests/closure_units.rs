@@ -213,7 +213,7 @@ fn unit_closure_placement_matches_legacy() {
 
 fn layered(seed: u64, shape: [usize; 3], rp: RockPhysicsConfig) -> E2eConfig {
     E2eConfig { maps_cache: Default::default(),
-        time: Default::default(),
+        time: synthoseis_core::TimeConfig { nmo_stretch: false, ..Default::default() },
         seed,
         inline_count: shape[0],
         crossline_count: shape[1],

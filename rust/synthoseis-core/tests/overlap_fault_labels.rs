@@ -34,6 +34,8 @@ fn master_cfg(c: &E2eConfig) -> E2eConfig {
     // ... and the physical rock physics (gassmann spec §7).
     c.rock_physics.legacy_rock_physics = true;
     c.rock_physics.legacy_fold_geometry = true;
+    // ... and NMO stretch (roadmap item 8a, on by default).
+    c.time.nmo_stretch = false;
     c
 }
 

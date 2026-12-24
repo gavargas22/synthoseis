@@ -398,6 +398,7 @@ fn cfg(seed: u64, shape: [usize; 3], chunks: [usize; 3], faults: usize) -> E2eCo
 
 fn legacy(c: E2eConfig) -> E2eConfig {
     E2eConfig {
+        time: synthoseis_core::TimeConfig { nmo_stretch: false, ..c.time.clone() },
         rock_physics: RockPhysicsConfig::legacy_toy(),
         ..c
     }

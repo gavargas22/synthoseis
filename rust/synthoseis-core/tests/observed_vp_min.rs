@@ -16,6 +16,7 @@ fn cfg(slow: bool) -> E2eConfig {
         rock_physics.phys.shale.phi0 = 0.75;
     }
     E2eConfig {
+        time: synthoseis_core::TimeConfig { nmo_stretch: false, ..Default::default() },
         seed: 7,
         inline_count: 12,
         crossline_count: 10,

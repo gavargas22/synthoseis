@@ -56,6 +56,7 @@ fn filtered(chunks: [usize; 3], filters: FilterConfig) -> E2eConfig {
 /// which every pre-rock-physics golden hash stays pinned.
 fn legacy(c: E2eConfig) -> E2eConfig {
     E2eConfig {
+        time: synthoseis_core::TimeConfig { nmo_stretch: false, ..c.time.clone() },
         rock_physics: RockPhysicsConfig::legacy_toy(),
         ..c
     }
